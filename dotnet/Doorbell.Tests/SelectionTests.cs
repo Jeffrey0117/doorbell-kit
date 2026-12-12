@@ -99,4 +99,45 @@ public class RegionOverlayTests
             Assert.Equal(2, calls);
         }
     }
+
+    static void Mouse(RegionOverlay o, string method, System.Windows.Forms.MouseButtons button)
+    {
+        var m = typeof(RegionOverlay).GetMethod(method, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        m.Invoke(o, new object[] { new System.Windows.Forms.MouseEventArgs(button, 1, 100, 50, 0) });
+    }
+
+    // Closing on right-button DOWN let the right-button UP fall through to the window underneath,
+    // which then opened its own context menu. The overlay must act on UP, so both halves land on it.
+    [Fact]
+    public void RightClickCancelsOnReleaseNotOnPress()
+    {
+        var acts = new System.Collections.Generic.List<RegionAction>();
+        using (var frozen = new System.Drawing.Bitmap(200, 100))
+        using (var o = new RegionOverlay((System.Drawing.Bitmap)frozen.Clone(), new System.Drawing.Rectangle(0, 0, 200, 100),
+            (a, crop, r) => { acts.Add(a); crop?.Dispose(); }))
+        {
+            Mouse(o, "OnMouseDown", System.Windows.Forms.MouseButtons.Right);
+            Assert.Empty(acts);
+            Mouse(o, "OnMouseUp", System.Windows.Forms.MouseButtons.Right);
+            Assert.Equal(new[] { RegionAction.Cancel }, acts);
+        }
+    }
+
+    [Fact]
+    public void RightClickWithASelectionClearsItOnRelease()
+    {
+        var acts = new System.Collections.Generic.List<RegionAction>();
+        using (var frozen = new System.Drawing.Bitmap(200, 100))
+        using (var o = new RegionOverlay((System.Drawing.Bitmap)frozen.Clone(), new System.Drawing.Rectangle(0, 0, 200, 100),
+            (a, crop, r) => { acts.Add(a); crop?.Dispose(); }))
+        {
+            o.SetSelectionForTest(new System.Drawing.Rectangle(10, 10, 50, 50));
+            Mouse(o, "OnMouseDown", System.Windows.Forms.MouseButtons.Right);
+            Mouse(o, "OnMouseUp", System.Windows.Forms.MouseButtons.Right);
+            Assert.Empty(acts);
+            Mouse(o, "OnMouseDown", System.Windows.Forms.MouseButtons.Right);
+            Mouse(o, "OnMouseUp", System.Windows.Forms.MouseButtons.Right);
+            Assert.Equal(new[] { RegionAction.Cancel }, acts);
+        }
+    }
 }

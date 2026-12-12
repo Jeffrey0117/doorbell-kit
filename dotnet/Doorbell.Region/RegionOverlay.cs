@@ -204,11 +204,8 @@ namespace Doorbell.Region
         protected override void OnMouseDown(MouseEventArgs e)
         {
             if (busy) return;
-            if (e.Button == MouseButtons.Right)
-            {
-                if (sel.HasValue) { sel = null; Invalidate(); } else Finish(RegionAction.Cancel);
-                return;
-            }
+            // Right button acts on release (OnMouseUp): closing on press lets the release fall through
+            // to the window underneath, which then opens its own context menu.
             if (e.Button != MouseButtons.Left) return;
             if (sel.HasValue && !selecting)
             {
@@ -255,6 +252,12 @@ namespace Doorbell.Region
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
+            if (e.Button == MouseButtons.Right)
+            {
+                if (busy || selecting || dragging.HasValue) return;
+                if (sel.HasValue) { sel = null; Invalidate(); } else Finish(RegionAction.Cancel);
+                return;
+            }
             if (selecting)
             {
                 selecting = false;
