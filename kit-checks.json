@@ -1,0 +1,21 @@
+{
+  "_schema": "kit-kit audit.js 的格式：{ id, rule, fix, pattern, files, severity }。pattern 與 files 都是 JS RegExp 字串（無 flags），pattern 逐行比對，files 比對專案內的相對路徑。",
+  "checks": [
+    {
+      "id": "electron-registers-hotkeys-beside-doorbell",
+      "severity": "high",
+      "pattern": "^(?!\\s*(?:\\*|//|/\\*|#)).*globalShortcut\\.register\\(",
+      "files": "^(?!.*(?:node_modules|dist/|test|scripts/)).*\\.(js|cjs|mjs|ts)$",
+      "rule": "用了 doorbell-kit 的 app，快捷鍵歸門鈴。Electron 這邊再 globalShortcut.register 同一組鍵，兩邊會互搶，按下去不知道誰接到。",
+      "fix": "註冊前先判斷門鈴模式（例：ShortcutManager 加 `if (this.doorbell) return true;`）。只有門鈴關掉（doorbellEnabled:false）或沒裝時 Electron 才自己註冊。這一行前面已經有門鈴判斷擋住的，忽略本條。"
+    },
+    {
+      "id": "doorbell-copy-out-of-date",
+      "severity": "medium",
+      "pattern": "Copied from doorbell-kit electron/doorbell\\.js .*v0\\.0\\.",
+      "files": "doorbell\\.js$",
+      "rule": "doorbell.js 是程式複製進 app 的，頂端註明版本。版本太舊代表 kit 修過的東西沒跟上。",
+      "fix": "從 doorbell-kit 的 electron/doorbell.js 重新複製，更新頂端版本號。"
+    }
+  ]
+}
