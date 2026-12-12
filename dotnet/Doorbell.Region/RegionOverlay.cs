@@ -65,6 +65,13 @@ namespace Doorbell.Region
             Invalidate();
         }
 
+        /// <summary>Self-test hook: put a selection on screen without the mouse.</summary>
+        public void SetSelectionForTest(Rectangle r)
+        {
+            sel = new Selection(r);
+            Invalidate();
+        }
+
         void SetFrozen(Bitmap bmp)
         {
             frozen?.Dispose();
