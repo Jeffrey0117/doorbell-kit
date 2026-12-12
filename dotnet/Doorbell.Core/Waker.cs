@@ -32,8 +32,7 @@ namespace Doorbell.Core
                 Log.Write($"app not found, dropped '{cmd}': {appExe}");
                 return;
             }
-            var line = "--doorbell " + cmd + string.Concat(args.Select(a => " " + Quote(a)));
-            try { start(appExe, line); }
+            try { start(appExe, Encode(cmd, args)); }
             catch (Exception e) { Log.Write($"wake '{cmd}' failed: {e.Message}"); }
         }
 
@@ -50,6 +49,16 @@ namespace Doorbell.Core
             foreach (var q in pending) Send(q.Key, q.Value);
         }
 
-        static string Quote(string a) => "\"" + (a ?? "").Replace("\"", "\\\"") + "\"";
+        /// <summary>
+        /// One switch: --doorbell=&lt;base64url(JSON {cmd, args})&gt;. A running Electron gets its argv rebuilt by
+        /// Chromium with switches moved in front of plain arguments, so positional arguments would arrive scrambled.
+        /// </summary>
+        public static string Encode(string cmd, string[] args)
+        {
+            var json = new System.Web.Script.Serialization.JavaScriptSerializer()
+                .Serialize(new Dictionary<string, object> { ["cmd"] = cmd, ["args"] = (args ?? new string[0]).Select(a => a ?? "").ToArray() });
+            var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            return "--doorbell=" + b64;
+        }
     }
 }

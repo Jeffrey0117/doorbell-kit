@@ -24,7 +24,7 @@ Electron 工具符合這兩條就套：
 
 1. **切出「當下那一段」**：按鍵後一定要瞬間完成的事，寫進門鈴（C#，引用 `Doorbell.Core`，截圖類再加 `Doorbell.Region`）。
    其他全部留在 Electron。範本：`template/`。完整例子：DuckShot 的 `doorbell/DuckShotDoorbell`。
-2. **門鈴叫醒 app**：`new Waker(appExe).Send("cmd", args...)` = 執行 `App.exe --doorbell cmd args`。
+2. **門鈴叫醒 app**：`new Waker(appExe).Send("cmd", args...)` = 執行 `App.exe --doorbell=<base64url(JSON {cmd,args})>`（一定要一個開關：App 已在跑時 Chromium 會把開關排到前面、`-1920` 也會被當成開關，分開傳會亂掉）。
    Electron 沒在跑就開起來，在跑就走 `second-instance`。覆蓋層 / 輸入框開著時用 `Queue` + 關掉後 `Flush`。
 3. **Electron 端**：複製 `electron/doorbell.js`（頂端留版本）。
    - `parseCommand(argv)` 在啟動和 `second-instance` 都要接。

@@ -19,6 +19,10 @@ namespace Doorbell.Region
         public static Selection FromDrag(Point a, Point b) =>
             new Selection(Rectangle.FromLTRB(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y)));
 
+        /// <summary>Drag clamped to the overlay: the mouse can leave the window mid-drag (another monitor).</summary>
+        public static Selection FromDrag(Point a, Point b, Size bounds) =>
+            new Selection(Rectangle.Intersect(FromDrag(a, b).Rect, new Rectangle(Point.Empty, bounds)));
+
         public Selection Move(int dx, int dy, Size bounds)
         {
             int x = Clamp(Rect.X + dx, 0, bounds.Width - Rect.Width);

@@ -72,3 +72,31 @@ public class ScreenGeometryTests
         Assert.Equal(new Point(400, 731), ScreenGeometry.ToolbarPosition(new Rectangle(100, 10, 600, 785), tb, bounds));
     }
 }
+
+public class SelectionClampTests
+{
+    [Fact]
+    public void DragPastTheScreenEdgeIsClamped()
+    {
+        var s = Selection.FromDrag(new System.Drawing.Point(100, 100), new System.Drawing.Point(2500, -50), new System.Drawing.Size(1920, 1080));
+        Assert.Equal(new System.Drawing.Rectangle(100, 0, 1820, 100), s.Rect);
+    }
+}
+
+public class RegionOverlayTests
+{
+    [Fact]
+    public void AFailingActionDoesNotLeaveTheOverlayStuck()
+    {
+        int calls = 0;
+        using (var frozen = new System.Drawing.Bitmap(200, 100))
+        using (var o = new RegionOverlay((System.Drawing.Bitmap)frozen.Clone(), new System.Drawing.Rectangle(0, 0, 200, 100),
+            (a, crop, r) => { calls++; crop?.Dispose(); if (calls == 1) throw new System.IO.IOException("clipboard busy"); }))
+        {
+            o.SetSelectionForTest(new System.Drawing.Rectangle(10, 10, 50, 50));
+            o.PerformAction(RegionAction.Continue);
+            o.PerformAction(RegionAction.Continue);
+            Assert.Equal(2, calls);
+        }
+    }
+}

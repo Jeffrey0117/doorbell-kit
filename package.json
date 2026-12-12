@@ -1,6 +1,6 @@
 {
   "name": "doorbell-kit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A tiny resident doorbell (C#) that does the instant part of a hotkey and wakes the Electron app only when needed.",
   "main": "electron/doorbell.js",
   "license": "MIT",

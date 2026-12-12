@@ -91,6 +91,14 @@ namespace Doorbell.Region
             get { var cp = base.CreateParams; cp.ExStyle |= 0x80 /* WS_EX_TOOLWINDOW */; return cp; }
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            // Keep the overlay out of screen captures, so Continue can re-grab the screen while the overlay is up
+            // (Windows 10 2004+; older Windows just ignores it and Continue then sees the overlay).
+            SetWindowDisplayAffinity(Handle, 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
+        }
+
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
@@ -221,7 +229,7 @@ namespace Doorbell.Region
             mouse = e.Location;
             if (selecting)
             {
-                sel = Selection.FromDrag(dragStart, e.Location);
+                sel = Selection.FromDrag(dragStart, e.Location, ClientSize);
                 Invalidate();
             }
             else if (dragging.HasValue)
@@ -304,15 +312,28 @@ namespace Doorbell.Region
 
         // ---------- result ----------
 
+        /// <summary>Same as pressing the toolbar button / key for this action.</summary>
+        public void PerformAction(RegionAction act) => Finish(act);
+
         void Finish(RegionAction act)
         {
             if (busy) return;
             if (act == RegionAction.Cancel || !sel.HasValue) { busy = true; onAction(RegionAction.Cancel, null, Rectangle.Empty); Close(); return; }
             busy = true;
-            var r = sel.Value.Rect;
-            var crop = frozen.Clone(r, PixelFormat.Format32bppArgb);
-            var screenRect = ScreenGeometry.ToScreen(screenBounds, r);
-            onAction(act, crop, screenRect);
+            try
+            {
+                var r = Rectangle.Intersect(sel.Value.Rect, new Rectangle(Point.Empty, frozen.Size));
+                if (r.Width < 1 || r.Height < 1) { busy = false; return; }
+                var crop = frozen.Clone(r, PixelFormat.Format32bppArgb);
+                onAction(act, crop, ScreenGeometry.ToScreen(screenBounds, r));
+            }
+            catch (Exception e)
+            {
+                // Clipboard held by another program, save folder gone…: stay open so the user can retry or press Esc.
+                Doorbell.Core.Log.Write($"{act} failed, overlay stays open: {e.Message}");
+                busy = false;
+                return;
+            }
             if (act != RegionAction.Continue) Close();
         }
 
@@ -327,6 +348,7 @@ namespace Doorbell.Region
         }
 
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     }
 }

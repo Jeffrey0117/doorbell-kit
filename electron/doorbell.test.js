@@ -1,17 +1,31 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseCommand, createIdleQuitter } = require('./doorbell');
+const { parseCommand, encodeCommand, createIdleQuitter } = require('./doorbell');
 
-test('parseCommand reads the command after --doorbell', () => {
-  assert.deepEqual(parseCommand(['x.exe', '--doorbell', 'ocr', 'a.png', '1', '2', '3', '4']),
-    { cmd: 'ocr', args: ['a.png', '1', '2', '3', '4'] });
+const enc = (o) => '--doorbell=' + Buffer.from(JSON.stringify(o)).toString('base64url');
+
+test('parseCommand decodes the single --doorbell= switch', () => {
+  assert.deepEqual(parseCommand(['x.exe', enc({ cmd: 'ocr', args: ['a b.png', '-1920', '2', '3', '4'] })]),
+    { cmd: 'ocr', args: ['a b.png', '-1920', '2', '3', '4'] });
 });
 
-test('parseCommand returns null without a command', () => {
+test('parseCommand survives Chromium moving other switches in front (second-instance argv)', () => {
+  const argv = ['x.exe', '--disable-gpu-sandbox', '--allow-file-access-from-files', '--original-process-start-time=1', enc({ cmd: 'upload', args: ['C:\t.png'] })];
+  assert.deepEqual(parseCommand(argv), { cmd: 'upload', args: ['C:\t.png'] });
+});
+
+test('parseCommand returns null without a valid command', () => {
   assert.equal(parseCommand(['x.exe', '--dev']), null);
   assert.equal(parseCommand(['x.exe', '--doorbell']), null);
+  assert.equal(parseCommand(['x.exe', '--doorbell=!!notbase64']), null);
+  assert.equal(parseCommand(['x.exe', '--doorbell=' + Buffer.from('{"args":[]}').toString('base64url')]), null);
+  assert.equal(parseCommand(['x.exe', enc({ cmd: 'x', args: [1, {}] })]), null);
   assert.equal(parseCommand(undefined), null);
+});
+
+test('encodeCommand round-trips', () => {
+  assert.deepEqual(parseCommand(['x.exe', encodeCommand('saved', ['C:\a.png'])]), { cmd: 'saved', args: ['C:\a.png'] });
 });
 
 function fakeClock() {

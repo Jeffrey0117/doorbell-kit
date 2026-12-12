@@ -7,7 +7,7 @@ doorbell-kit splits it in two:
  doorbell (C#, ~25 MB, always on)          Electron app (off most of the time)
  hotkey -> the instant part -> done
                  |
-                 +-- needs more --> App.exe --doorbell <cmd> ... -> does it, quits after 10 idle minutes
+                 +-- needs more --> App.exe --doorbell=<encoded cmd> -> does it, quits after 10 idle minutes
 ```
 
 Measured on DuckShot (screenshot tool): resident 307 MB -> 24 MB, hotkey to overlay ~1 s -> 63-86 ms.
