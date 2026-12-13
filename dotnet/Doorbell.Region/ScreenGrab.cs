@@ -10,14 +10,22 @@ namespace Doorbell.Region
     {
         public static Rectangle ScreenUnderCursor() => Screen.FromPoint(Cursor.Position).Bounds;
 
+        /// <summary>Where the last Capture spent its time, e.g. "alloc 1 + blt 30 + cursor 0". For perf logs.</summary>
+        public static string LastTimings { get; private set; } = "";
+
         public static Bitmap Capture(Rectangle bounds, bool includeCursor)
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var bmp = new Bitmap(bounds.Width, bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            long alloc = sw.ElapsedMilliseconds, blt, cursor;
             using (var g = Graphics.FromImage(bmp))
             {
                 g.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size, CopyPixelOperation.SourceCopy);
+                blt = sw.ElapsedMilliseconds - alloc;
                 if (includeCursor) DrawCursor(g, bounds.Location);
+                cursor = sw.ElapsedMilliseconds - alloc - blt;
             }
+            LastTimings = $"alloc {alloc} + blt {blt} + cursor {cursor}";
             return bmp;
         }
 

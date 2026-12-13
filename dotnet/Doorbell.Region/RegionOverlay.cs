@@ -97,12 +97,23 @@ namespace Doorbell.Region
             // Keep the overlay out of screen captures, so Continue can re-grab the screen while the overlay is up
             // (Windows 10 2004+; older Windows just ignores it and Continue then sees the overlay).
             SetWindowDisplayAffinity(Handle, 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
+            // A window is on screen before its first WM_PAINT, and until then it shows an empty surface:
+            // a white flash on every hotkey press. Stay cloaked until the first frame is painted (OnShown).
+            Cloak(true);
+        }
+
+        void Cloak(bool on)
+        {
+            int v = on ? 1 : 0;
+            try { DwmSetWindowAttribute(Handle, 13 /* DWMWA_CLOAK */, ref v, sizeof(int)); } catch { }
         }
 
         protected override void OnShown(EventArgs e)
         {
-            base.OnShown(e);
             SetWindowPos(Handle, new IntPtr(-1), screenBounds.X, screenBounds.Y, screenBounds.Width, screenBounds.Height, 0x0040);
+            Update(); // paint the first frame now, while still cloaked
+            Cloak(false);
+            base.OnShown(e); // Shown handlers (perf log) run once the frame is really visible
             Activate();
             SetForegroundWindow(Handle);
             mouse = PointToClient(Cursor.Position);
@@ -350,6 +361,7 @@ namespace Doorbell.Region
             base.Dispose(disposing);
         }
 
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
