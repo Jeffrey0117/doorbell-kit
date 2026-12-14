@@ -36,6 +36,12 @@ namespace Doorbell.Region
         H? dragging;
         bool selecting, busy;
         int hoverButton = -1;
+        // Diagnostics for "the overlay is up but I cannot select yet" (2026-12-14): one summary line when it closes.
+        readonly System.Diagnostics.Stopwatch life = new System.Diagnostics.Stopwatch();
+        readonly Timer pulse = new Timer { Interval = 50 };
+        long firstMoveMs = -1, firstDownMs = -1, paints, paintTotalMs, paintMaxMs, lastPulseMs, uiMaxGapMs;
+        bool gotForeground;
+        TimeSpan cpuAtShown;
         readonly Font labelFont = new Font("Consolas", 9f);
         readonly Font glyphFont = new Font("Segoe MDL2 Assets", 12f);
         readonly Font btnFont = new Font("Microsoft JhengHei UI", 7.5f);
@@ -117,11 +123,44 @@ namespace Doorbell.Region
             Activate();
             SetForegroundWindow(Handle);
             mouse = PointToClient(Cursor.Position);
+            gotForeground = GetForegroundWindow() == Handle;
+            using (var me = System.Diagnostics.Process.GetCurrentProcess()) cpuAtShown = me.TotalProcessorTime;
+            life.Start();
+            // The pulse should tick every 50 ms; a much longer gap means this thread was stuck or starved.
+            pulse.Tick += (s2, e2) => { var now = life.ElapsedMilliseconds; uiMaxGapMs = Math.Max(uiMaxGapMs, now - lastPulseMs); lastPulseMs = now; };
+            pulse.Start();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            pulse.Stop();
+            if (life.IsRunning)
+            {
+                double cpu = 0;
+                try { using (var me = System.Diagnostics.Process.GetCurrentProcess()) cpu = (me.TotalProcessorTime - cpuAtShown).TotalMilliseconds; } catch { }
+                Doorbell.Core.Log.Write($"[perf] overlay open {life.ElapsedMilliseconds}ms: foreground {gotForeground}, first move +{firstMoveMs}ms, first press +{firstDownMs}ms, " +
+                    $"{paints} paints avg {(paints > 0 ? paintTotalMs / paints : 0)}ms max {paintMaxMs}ms, longest stall {uiMaxGapMs}ms, cpu {cpu:0}ms");
+            }
+            base.OnFormClosed(e);
         }
 
         // ---------- painting ----------
 
         protected override void OnPaint(PaintEventArgs e)
+        {
+            var started = life.ElapsedMilliseconds;
+            try { PaintOverlay(e); }
+            finally
+            {
+                if (life.IsRunning)
+                {
+                    var ms = life.ElapsedMilliseconds - started;
+                    paints++; paintTotalMs += ms; paintMaxMs = Math.Max(paintMaxMs, ms);
+                }
+            }
+        }
+
+        void PaintOverlay(PaintEventArgs e)
         {
             var g = e.Graphics;
             var clip = e.ClipRectangle;
@@ -214,6 +253,7 @@ namespace Doorbell.Region
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
+            if (firstDownMs < 0) firstDownMs = life.ElapsedMilliseconds;
             if (busy) return;
             // Right button acts on release (OnMouseUp): closing on press lets the release fall through
             // to the window underneath, which then opens its own context menu.
@@ -233,6 +273,7 @@ namespace Doorbell.Region
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
+            if (firstMoveMs < 0) firstMoveMs = life.ElapsedMilliseconds;
             var old = mouse;
             mouse = e.Location;
             if (selecting)
@@ -356,13 +397,14 @@ namespace Doorbell.Region
             if (disposing)
             {
                 frozen?.Dispose(); dimmed?.Dispose();
-                labelFont.Dispose(); glyphFont.Dispose(); btnFont.Dispose();
+                labelFont.Dispose(); glyphFont.Dispose(); btnFont.Dispose(); pulse.Dispose();
             }
             base.Dispose(disposing);
         }
 
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint affinity);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     }
